@@ -41,6 +41,11 @@ const userSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+userSchema.index(
+  { role: 1 },
+  { unique: true, partialFilterExpression: { role: "superadmin" } },
+);
+
 userSchema.pre("save", function (next) {
   if (!this.uuid) {
     this.uuid = crypto.randomUUID();

@@ -7,9 +7,12 @@ RUN npm ci --omit=dev
 
 COPY server ./server
 
+RUN mkdir -p /app/volumes && chown -R node:node /app
+
 ENV NODE_ENV=production PORT=3001 DOCKER_CONTAINER=true
+
+USER node
 
 EXPOSE 3001
 
 CMD ["node", "server/index.js"]
-

@@ -4,6 +4,7 @@ async function requestApi(url, options = {}) {
   const response = await fetch(url, {
     ...options,
     headers: {
+      "X-Carbon-Request": "1",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
@@ -1619,7 +1620,10 @@ export default function App() {
   async function handleLogout() {
     setMessage("");
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "X-Carbon-Request": "1" },
+      });
       setUser(null);
       navigate(null, "/");
     } catch {

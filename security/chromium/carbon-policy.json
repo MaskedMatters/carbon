@@ -1,0 +1,26 @@
+{
+  "ProxyMode": "fixed_servers",
+  "ProxyServer": "http://egress-proxy:3128",
+  "ProxyBypassList": "",
+  "DnsOverHttpsMode": "off",
+  "QuicAllowed": false,
+  "WebRtcIPHandlingPolicy": "disable_non_proxied_udp",
+  "SafeBrowsingProtectionLevel": 2,
+  "SafeBrowsingEnabled": true,
+  "URLBlocklist": [
+    "file://*",
+    "view-source:file://*",
+    "chrome://inspect",
+    "chrome://net-internals",
+    "chrome://flags",
+    "chrome://settings/system"
+  ],
+  "ExtensionInstallBlocklist": [
+    "*"
+  ],
+  "BlockExternalExtensions": true,
+  "DeveloperToolsAvailability": 2,
+  "RemoteDebuggingAllowed": false,
+  "BrowserAddPersonEnabled": false,
+  "BrowserGuestModeEnabled": false
+}
