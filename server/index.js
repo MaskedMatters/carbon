@@ -112,6 +112,7 @@ app.use(
   session({
     name: "carbon.sid",
     secret: sessionSecret,
+    proxy: Boolean(app.get("trust proxy")),
     resave: false,
     saveUninitialized: false,
     store: sessionStore,
