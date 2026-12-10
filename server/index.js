@@ -1049,9 +1049,64 @@ app.use((error, req, res, next) => {
   });
 });
 
+async function migrateLegacyUsers() {
+  try {
+    // 1. Backfill status="approved" on any legacy user documents missing status
+    const statusResult = await User.updateMany(
+      { status: { $exists: false } },
+      { $set: { status: "approved" } },
+    );
+    if (statusResult.modifiedCount > 0) {
+      console.log(`[Migration] Set status="approved" on ${statusResult.modifiedCount} legacy user(s).`);
+    }
+
+    // 2. Backfill role="user" on any legacy user documents missing role
+    const roleResult = await User.updateMany(
+      { role: { $exists: false } },
+      { $set: { role: "user" } },
+    );
+    if (roleResult.modifiedCount > 0) {
+      console.log(`[Migration] Set role="user" on ${roleResult.modifiedCount} legacy user(s).`);
+    }
+
+    // 3. Backfill uuid on any legacy user documents missing uuid
+    const missingUuidUsers = await User.find({
+      $or: [{ uuid: { $exists: false } }, { uuid: null }, { uuid: "" }],
+    });
+    for (const user of missingUuidUsers) {
+      user.uuid = crypto.randomUUID();
+      await user.save();
+    }
+    if (missingUuidUsers.length > 0) {
+      console.log(`[Migration] Generated UUIDs for ${missingUuidUsers.length} legacy user(s).`);
+    }
+
+    // 4. Ensure at least one superadmin exists if users already exist
+    const totalUsers = await User.countDocuments();
+    if (totalUsers > 0) {
+      const superAdminCount = await User.countDocuments({ role: "superadmin" });
+      if (superAdminCount === 0) {
+        const candidate =
+          (await User.findOne({ role: "admin", status: "approved" }).sort({ createdAt: 1 })) ||
+          (await User.findOne({ status: "approved" }).sort({ createdAt: 1 })) ||
+          (await User.findOne().sort({ createdAt: 1 }));
+        if (candidate) {
+          candidate.role = "superadmin";
+          candidate.status = "approved";
+          await candidate.save();
+          console.log(`[Migration] Promoted existing user '${candidate.username}' to superadmin.`);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[Migration] Legacy user normalization warning:", err.message);
+  }
+}
+
 try {
   await mongoose.connect(mongoUri);
-  await dockerManager.cleanupOrphanedUserNetworks();
+  await migrateLegacyUsers();
+  await dockerManager.cleanupLegacyContainers();
   dockerManager.startIdleReaper();
 
   // In Docker mode, bind ONLY to the carbon-edge network IP so zero ports are exposed on user networks

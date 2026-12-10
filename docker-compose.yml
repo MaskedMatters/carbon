@@ -1,6 +1,8 @@
 services:
   mongo:
-    image: mongo:7
+    build:
+      context: ./security/mongo
+      dockerfile: Dockerfile
     container_name: carbon-mongo
     restart: unless-stopped
     environment:
@@ -17,6 +19,8 @@ services:
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
+      - FOWNER
+      - KILL
       - SETGID
       - SETUID
     labels:
@@ -91,6 +95,25 @@ services:
       - "carbon.project=carbon-labs"
       - "carbon.service=egress-proxy"
 
+  volumes-init:
+    image: alpine:3.21
+    container_name: carbon-volumes-init
+    restart: "no"
+    command: ["sh", "-c", "mkdir -p /volumes && chown 1000:1000 /volumes"]
+    volumes:
+      - ./volumes:/volumes
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+    labels:
+      - "carbon.project=carbon-labs"
+      - "carbon.service=volumes-init"
+
   backend:
     build:
       context: .
@@ -132,6 +155,8 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      volumes-init:
+        condition: service_completed_successfully
       socket-proxy:
         condition: service_started
       egress-proxy:

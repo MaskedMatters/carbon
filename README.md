@@ -63,8 +63,12 @@ openssl rand -hex 24
 
 Paste the values into `SESSION_SECRET=` and `MONGO_ROOT_PASSWORD=` in `.env`.
 
-> [!IMPORTANT]
-> If upgrading from an earlier unauthenticated MongoDB setup, run `docker compose down -v` once before starting so MongoDB initializes with SCRAM authentication enabled (or create the admin user inside your existing MongoDB instance first).
+> [!NOTE]
+> **Upgrading from an earlier Carbon Labs deployment (zero data loss):**
+> You do **NOT** need to wipe `mongo_data` or `./volumes`. Simply add `MONGO_ROOT_PASSWORD=<random-secret>` to your existing `.env` (keep your existing `SESSION_SECRET`, ensuring it is at least 32 characters) and run `docker compose up --build -d`:
+> - `carbon-mongo` automatically detects your existing database, provisions the SCRAM root user without touching your existing `users`/`messages`/`sessions`, and enables `--auth`.
+> - `carbon-volumes-init` automatically fixes `./volumes` ownership to UID `1000:1000` for the non-root backend.
+> - `carbon-backend` automatically normalizes any legacy user records and gracefully recycles any pre-existing unisolated Chromium containers while preserving every user's `./volumes/<uuid>` browser profile.
 
 Ensure the `volumes/` directory exists and is writable by UID `1000` (matching the non-root `node` backend and Chromium container):
 

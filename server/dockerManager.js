@@ -250,6 +250,43 @@ export class DockerManager {
     }
   }
 
+  async cleanupLegacyContainers() {
+    try {
+      const rawContainers = await this.docker.listContainers({ all: true });
+      const legacyChromium = rawContainers.filter((c) => {
+        const rawName = (c.Names?.[0] || "").replace(/^\//, "");
+        return rawName.startsWith("chromium-") || Boolean(c.Labels?.["carbon.user-uuid"]);
+      });
+
+      if (legacyChromium.length > 0) {
+        console.log(
+          `[DockerManager] Recycling ${legacyChromium.length} pre-existing browser container(s) into hardened isolation (user volumes preserved)...`,
+        );
+        await Promise.allSettled(
+          legacyChromium.map(async (c) => {
+            const container = this.docker.getContainer(c.Id);
+            const name = (c.Names?.[0] || "").replace(/^\//, "");
+            try {
+              if (c.State === "running") {
+                await container.stop({ t: 10 });
+              }
+              await container.remove({ force: true });
+              console.log(`[DockerManager] Recycled legacy container: ${name}`);
+            } catch (err) {
+              if (err?.statusCode !== 304 && err?.statusCode !== 404) {
+                console.warn(`[DockerManager] Could not recycle ${name}:`, err.message);
+              }
+            }
+          }),
+        );
+      }
+
+      await this.cleanupOrphanedUserNetworks();
+    } catch (err) {
+      console.warn("[DockerManager] Legacy container sweep warning:", err.message);
+    }
+  }
+
   async cleanupOrphanedUserNetworks() {
     if (!this.isDockerMode) return;
     try {
