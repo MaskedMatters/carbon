@@ -1,32 +1,20 @@
 {
-  "name": "carbon-labs",
-  "version": "1.0.0",
+  "name": "carbon-labs-frontend",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:client\" \"npm:dev:server\"",
-    "dev:client": "vite",
-    "dev:server": "node --watch server/index.js",
+    "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview",
-    "start": "node server/index.js"
+    "preview": "vite preview"
   },
   "dependencies": {
+    "@mercuryworkshop/epoxy-transport": "^3.0.2",
+    "@mercuryworkshop/scramjet": "^2.1.0",
+    "@mercuryworkshop/scramjet-controller": "latest",
     "@vitejs/plugin-react": "^4.3.4",
-    "bcryptjs": "^2.4.3",
-    "connect-mongo": "^5.1.0",
-    "cookie-signature": "^1.2.2",
-    "dockerode": "^5.0.1",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "express-session": "^1.18.1",
-    "http-proxy": "^1.18.1",
-    "mongoose": "^8.9.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^6.0.5"
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.2"
   }
 }

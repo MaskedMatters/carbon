@@ -1,82 +1,7 @@
 services:
-  mongo:
-    build:
-      context: ./security/mongo
-      dockerfile: Dockerfile
-    container_name: carbon-mongo
-    restart: unless-stopped
-    environment:
-      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USER:-carbon}
-      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
-    volumes:
-      - mongo_data:/data/db
-    networks:
-      - carbon-core
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - KILL
-      - SETGID
-      - SETUID
-    labels:
-      - "carbon.project=carbon-labs"
-      - "carbon.service=mongo"
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand('ping').ok\"",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  socket-proxy:
-    image: tecnativa/docker-socket-proxy:latest
-    container_name: carbon-socket-proxy
-    restart: unless-stopped
-    environment:
-      - CONTAINERS=1
-      - IMAGES=1
-      - NETWORKS=1
-      - DISTRIBUTION=1
-      - POST=1
-      - ALLOW_START=1
-      - ALLOW_STOP=1
-      - ALLOW_RESTARTS=1
-      - AUTH=0
-      - BUILD=0
-      - COMMIT=0
-      - CONFIGS=0
-      - EXEC=0
-      - GRPC=0
-      - NODES=0
-      - PLUGINS=0
-      - SECRETS=0
-      - SERVICES=0
-      - SESSION=0
-      - SWARM=0
-      - SYSTEM=0
-      - TASKS=0
-      - VOLUMES=0
-    volumes:
-      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
-    networks:
-      - carbon-core
-    security_opt:
-      - no-new-privileges:true
-    labels:
-      - "carbon.project=carbon-labs"
-      - "carbon.service=socket-proxy"
-
   egress-proxy:
     build:
-      context: ./security/squid
+      context: ./infra/squid
       dockerfile: Dockerfile
     container_name: carbon-egress-proxy
     restart: unless-stopped
@@ -84,6 +9,7 @@ services:
       - 1.1.1.3
       - 1.0.0.3
     networks:
+      - carbon-wisp-internal
       - carbon-egress-net
     security_opt:
       - no-new-privileges:true
@@ -95,72 +21,87 @@ services:
       - "carbon.project=carbon-labs"
       - "carbon.service=egress-proxy"
 
-  volumes-init:
-    image: alpine:3.21
-    container_name: carbon-volumes-init
-    restart: "no"
-    command: ["sh", "-c", "mkdir -p /volumes && chown 1000:1000 /volumes"]
-    volumes:
-      - ./volumes:/volumes
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - FOWNER
-      - DAC_OVERRIDE
-    labels:
-      - "carbon.project=carbon-labs"
-      - "carbon.service=volumes-init"
-
-  backend:
+  wisp:
     build:
       context: .
-      dockerfile: Dockerfile.backend
-    container_name: carbon-backend
+      dockerfile: Dockerfile.wisp
+    container_name: carbon-wisp
     restart: unless-stopped
-    stop_grace_period: 30s
     environment:
-      - SESSION_SECRET=${SESSION_SECRET:?Set SESSION_SECRET in .env}
-      - MONGO_ROOT_USER=${MONGO_ROOT_USER:-carbon}
-      - MONGO_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
-      - DOCKER_HOST=http://socket-proxy:2375
-      - EDGE_NETWORK=carbon-edge
-      - EGRESS_PROXY_CONTAINER=carbon-egress-proxy
+      - WISP_TOKEN_SECRET=${WISP_TOKEN_SECRET:-}
+      - INTERNAL_API_SECRET=${INTERNAL_API_SECRET:-}
+      - WISP_PUBLIC_PORT=4000
+      - WISP_INTERNAL_PORT=4001
+      - EGRESS_PROXY_HOST=egress-proxy
       - EGRESS_PROXY_PORT=3128
-      - CHROMIUM_IMAGE=${CHROMIUM_IMAGE:-lscr.io/linuxserver/chromium:latest}
+      - PROXY_PORT=${PROXY_PORT:-8001}
+      - PROXY_PUBLIC_ORIGIN=${PROXY_PUBLIC_ORIGIN:-}
+      - WISP_TICKET_TTL_SECONDS=${WISP_TICKET_TTL_SECONDS:-}
+      - MAX_WISP_SESSIONS_PER_USER=${MAX_WISP_SESSIONS_PER_USER:-}
+      - MAX_STREAMS_PER_USER=${MAX_STREAMS_PER_USER:-}
+      - MAX_STREAM_OPENS_PER_MIN=${MAX_STREAM_OPENS_PER_MIN:-}
+      - USER_BANDWIDTH_MBPS=${USER_BANDWIDTH_MBPS:-}
+      - USER_BURST_MB=${USER_BURST_MB:-}
+      - WISP_IDLE_TIMEOUT_SECONDS=${WISP_IDLE_TIMEOUT_SECONDS:-}
+      - WISP_EXTRA_BLOCKED_DOMAINS=${WISP_EXTRA_BLOCKED_DOMAINS:-}
       - TZ=${TZ:-UTC}
-      - HOST_VOLUMES_DIR=${HOST_VOLUMES_DIR:-${PWD}/volumes}
-      - HOST_CHROMIUM_POLICY_PATH=${HOST_CHROMIUM_POLICY_PATH:-${PWD}/security/chromium/carbon-policy.json}
-      - CONTAINER_MEMORY_MB=${CONTAINER_MEMORY_MB:-2048}
-      - CONTAINER_CPUS=${CONTAINER_CPUS:-2}
-      - CONTAINER_PIDS_LIMIT=${CONTAINER_PIDS_LIMIT:-512}
-      - CONTAINER_IDLE_TIMEOUT_MINUTES=${CONTAINER_IDLE_TIMEOUT_MINUTES:-30}
-      - MAX_ACTIVE_CONTAINERS=${MAX_ACTIVE_CONTAINERS:-15}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
-      - FORCE_SECURE_COOKIES=${FORCE_SECURE_COOKIES:-false}
-    volumes:
-      - ./volumes:/app/volumes
     networks:
+      - carbon-app-internal
       - carbon-core
-      - carbon-edge
+      - carbon-wisp-internal
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    mem_limit: 512m
+    pids_limit: 256
+    depends_on:
+      egress-proxy:
+        condition: service_healthy
     labels:
       - "carbon.project=carbon-labs"
-      - "carbon.service=backend"
+      - "carbon.service=wisp"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: carbon-api
+    restart: unless-stopped
+    environment:
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      - WISP_TOKEN_SECRET=${WISP_TOKEN_SECRET:-}
+      - INTERNAL_API_SECRET=${INTERNAL_API_SECRET:-}
+      - API_INTERNAL_PORT=3001
+      - WISP_INTERNAL_URL=http://wisp:4001
+      - DATA_DIR=/app/data
+      - APP_PORT=${APP_PORT:-8000}
+      - PROXY_PORT=${PROXY_PORT:-8001}
+      - APP_PUBLIC_ORIGIN=${APP_PUBLIC_ORIGIN:-}
+      - PROXY_PUBLIC_ORIGIN=${PROXY_PUBLIC_ORIGIN:-}
+      - DEFAULT_SEARCH_ENGINE=${DEFAULT_SEARCH_ENGINE:-}
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      - FORCE_SECURE_COOKIES=${FORCE_SECURE_COOKIES:-}
+      - SESSION_TTL_HOURS=${SESSION_TTL_HOURS:-}
+      - WISP_TICKET_TTL_SECONDS=${WISP_TICKET_TTL_SECONDS:-}
+      - TZ=${TZ:-UTC}
+    volumes:
+      - carbon_data:/app/data
+    networks:
+      - carbon-app-internal
+      - carbon-core
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    pids_limit: 128
     depends_on:
-      mongo:
+      wisp:
         condition: service_healthy
-      volumes-init:
-        condition: service_completed_successfully
-      socket-proxy:
-        condition: service_started
-      egress-proxy:
-        condition: service_started
+    labels:
+      - "carbon.project=carbon-labs"
+      - "carbon.service=api"
 
   frontend:
     build:
@@ -169,9 +110,17 @@ services:
     container_name: carbon-frontend
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-8000}:80"
+      - "${APP_PORT:-8000}:80"
+      - "${PROXY_PORT:-8001}:81"
+    environment:
+      - APP_PORT=${APP_PORT:-8000}
+      - PROXY_PORT=${PROXY_PORT:-8001}
+      - APP_PUBLIC_ORIGIN=${APP_PUBLIC_ORIGIN:-}
+      - PROXY_PUBLIC_ORIGIN=${PROXY_PUBLIC_ORIGIN:-}
+      - TZ=${TZ:-UTC}
     networks:
       - carbon-edge
+      - carbon-app-internal
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -181,20 +130,89 @@ services:
       - SETGID
       - SETUID
       - NET_BIND_SERVICE
+    mem_limit: 128m
+    pids_limit: 128
+    depends_on:
+      api:
+        condition: service_healthy
+      wisp:
+        condition: service_healthy
     labels:
       - "carbon.project=carbon-labs"
       - "carbon.service=frontend"
+
+  # ============================================================================
+  # ONE-SHOT MIGRATION PROFILE: main (MongoDB + legacy .env) -> saas (SQLite)
+  # Only runs when invoked explicitly via `--profile migrator`.
+  # ============================================================================
+  legacy-mongo:
+    image: mongo:7
+    container_name: carbon-legacy-mongo
+    profiles: ["migrator"]
+    restart: "no"
+    command: ["mongod", "--noauth", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - carbon-core
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    labels:
+      - "carbon.project=carbon-labs"
+      - "carbon.service=legacy-mongo"
+
+  migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrator
+    container_name: carbon-migrator
+    profiles: ["migrator"]
+    restart: "no"
+    environment:
+      - MIGRATE_MONGO_URI=mongodb://legacy-mongo:27017/carbon-labs
+      - DATA_DIR=/app/data
+      - MIGRATE_ENV_FILE=/app/.env
+      - TARGET_UID=1000
+      - TARGET_GID=1000
+    volumes:
+      - carbon_data:/app/data
+      - ./.env:/app/.env
+    networks:
+      - carbon-core
+    security_opt:
+      - no-new-privileges:true
     depends_on:
-      - backend
+      legacy-mongo:
+        condition: service_healthy
+    labels:
+      - "carbon.project=carbon-labs"
+      - "carbon.service=migrator"
 
 volumes:
+  carbon_data:
   mongo_data:
 
 networks:
+  # Internal-only network between carbon-api and carbon-wisp control plane (ZERO internet)
   carbon-core:
     name: carbon-core
     internal: true
+  # Internal-only network between carbon-wisp and Squid egress firewall (ZERO direct LAN/WAN)
+  carbon-wisp-internal:
+    name: carbon-wisp-internal
+    internal: true
+  # Internal-only network between Nginx and backend services (ZERO direct LAN/WAN on API/Wisp)
+  carbon-app-internal:
+    name: carbon-app-internal
+    internal: true
+  # Public ingress network attached ONLY to Nginx frontend for published ports
   carbon-edge:
     name: carbon-edge
+  # The ONLY network with outbound internet routing (attached ONLY to carbon-egress-proxy Squid!)
   carbon-egress-net:
     name: carbon-egress-net

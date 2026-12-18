@@ -1,0 +1,138 @@
+server_tokens off;
+
+limit_req_zone $binary_remote_addr zone=carbon_auth:10m rate=60r/m;
+limit_req_zone $binary_remote_addr zone=carbon_api:10m rate=300r/m;
+limit_req_zone $binary_remote_addr zone=carbon_wisp:10m rate=60r/m;
+
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ''      $scheme;
+}
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# ==============================================================================
+# ORIGIN A (Port 80): Carbon Labs Web UI & Authenticated API
+# - Holds HttpOnly carbon.sid session cookies
+# - NEVER serves untrusted proxied third-party web pages
+# ==============================================================================
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/app;
+    index index.html;
+    client_max_body_size 256k;
+
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=()" always;
+
+    location ^~ /api/auth/ {
+        limit_req zone=carbon_auth burst=30 nodelay;
+        limit_req_status 429;
+        client_max_body_size 16k;
+        proxy_pass http://api:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
+    location ^~ /api/ {
+        limit_req zone=carbon_api burst=120 nodelay;
+        limit_req_status 429;
+        client_max_body_size 64k;
+        proxy_pass http://api:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
+    location / {
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "same-origin" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=()" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src 'self' ${PROXY_PUBLIC_ORIGIN}; frame-ancestors 'self'; base-uri 'self'; form-action 'self';" always;
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+# ==============================================================================
+# ORIGIN B (Port 81): Isolated Scramjet Service Worker Sandbox & Wisp Endpoint
+# - Strictly cross-origin from Origin A (zero access to carbon.sid or /api/*)
+# - Only embeddable inside Origin A via CSP frame-ancestors
+# ==============================================================================
+server {
+    listen 81;
+    server_name _;
+    root /usr/share/nginx/sandbox;
+    index index.html;
+    client_max_body_size 2m;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=()" always;
+    add_header Content-Security-Policy "frame-ancestors 'self' ${APP_PUBLIC_ORIGIN};" always;
+
+    # Explicitly deny any /api/* path on the sandbox origin
+    location ^~ /api/ {
+        return 404;
+    }
+
+    # Ensure WebAssembly and ESM transport modules always serve with strict MIME types
+    location ~* \.wasm$ {
+        default_type application/wasm;
+        try_files $uri =404;
+    }
+
+    location ~* \.mjs$ {
+        default_type application/javascript;
+        try_files $uri =404;
+    }
+
+    # Dynamic config telling sandbox.js the exact trusted parent origin
+    location = /sandbox-config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 200 '{"appOrigin":"${APP_PUBLIC_ORIGIN}"}';
+    }
+
+    # Service Worker script must never be stale and requires root scope permission
+    location = /sw.js {
+        add_header Service-Worker-Allowed "/" always;
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files /sw.js =404;
+    }
+
+    # Hardened Wisp WebSocket tunnel (ticket-authenticated inside carbon-wisp)
+    location ^~ /wisp {
+        limit_req zone=carbon_wisp burst=20 nodelay;
+        limit_req_status 429;
+        proxy_pass http://wisp:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
