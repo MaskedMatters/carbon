@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import BrowserSession from "./components/BrowserSession.jsx";
+import NetworkStatsTab from "./components/NetworkStatsTab.jsx";
 
 async function requestApi(url, options = {}) {
   const response = await fetch(url, {
@@ -63,10 +65,10 @@ function WelcomePanel({ onboarding }) {
         <p className="welcome-description">
           {onboarding
             ? "No accounts exist yet. Complete the onboarding form to create the primary Super Administrator account and configure your platform."
-            : "Carbon Labs provides isolated, private Chromium browser desktop containers with dedicated per-user storage and direct web access."}
+            : "Carbon Labs provides a fast, native-rendering private web browser routed through an isolated, encrypted Service Worker proxy gateway."}
         </p>
         <div className="welcome-footnote">
-          Private Browser <span>·</span> Isolated Volumes <span>·</span> Cloudflare DNS
+          Native Rendering <span>·</span> Encrypted Wisp Tunnel <span>·</span> Cloudflare Family DNS
         </div>
       </div>
     </section>
@@ -129,7 +131,7 @@ function AuthCard({ mode, onAuthenticated, onNavigate, message, setMessage }) {
           Pending Approval<span>.</span>
         </h2>
         <div className="success-banner" style={{ marginTop: "16px" }}>
-          You request to sign up has been submitted. Try to log in periodically until
+          Your request to sign up has been submitted. Try to log in periodically until
           you are able to access the dashboard.
         </div>
         <button
@@ -268,12 +270,9 @@ function Dashboard({ user, onUserUpdate }) {
   const isAdmin = user.role === "admin" || user.role === "superadmin";
   const [activeTab, setActiveTab] = useState("workspace");
 
-  // Container state
-  const [container, setContainer] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [busyAction, setBusyAction] = useState("");
+  // Private browser session state
   const [isViewing, setIsViewing] = useState(false);
-  const [frameKey, setFrameKey] = useState(0);
+  const [proxyConfig, setProxyConfig] = useState(null);
 
   // Global & Active Usage Stats
   const [activeStats, setActiveStats] = useState({ count: 0, activeUsers: [] });
@@ -289,8 +288,8 @@ function Dashboard({ user, onUserUpdate }) {
   // Admin Data
   const [pendingRequests, setPendingRequests] = useState([]);
   const [allUsers, setAllUsers] = useState([]);
-  const [dockerStats, setDockerStats] = useState(null);
-  const [isCheckingImage, setIsCheckingImage] = useState(false);
+  const [networkStats, setNetworkStats] = useState(null);
+  const [isRefreshingNetwork, setIsRefreshingNetwork] = useState(false);
   const [manualUsername, setManualUsername] = useState("");
   const [manualPassword, setManualPassword] = useState("");
   const [manualRole, setManualRole] = useState("user");
@@ -321,40 +320,34 @@ function Dashboard({ user, onUserUpdate }) {
     }
   }
 
-  // Load container status
-  const loadContainer = async () => {
+  const loadProxyConfig = useCallback(async () => {
     try {
-      const data = await requestApi("/api/container");
-      setContainer(data.container);
-    } catch (err) {
-      // container lookup error
-    } finally {
-      setIsLoading(false);
+      const data = await requestApi("/api/proxy/config");
+      setProxyConfig(data);
+    } catch {
+      // config load error
     }
-  };
+  }, []);
 
-  // Load active browser presence
-  const loadActiveStats = async () => {
+  const loadActiveStats = useCallback(async () => {
     try {
       const data = await requestApi("/api/stats/active");
       setActiveStats(data);
     } catch {
       // stats error
     }
-  };
+  }, []);
 
-  // Load message board
-  const loadMessages = async () => {
+  const loadMessages = useCallback(async () => {
     try {
       const data = await requestApi("/api/messages");
       setMessages(data.messages || []);
     } catch {
       // message load error
     }
-  };
+  }, []);
 
-  // Load admin pending signups
-  const loadPendingSignups = async () => {
+  const loadPendingSignups = useCallback(async () => {
     if (!isAdmin) return;
     try {
       const data = await requestApi("/api/admin/signups");
@@ -362,10 +355,9 @@ function Dashboard({ user, onUserUpdate }) {
     } catch {
       // admin error
     }
-  };
+  }, [isAdmin]);
 
-  // Load all users
-  const loadAllUsers = async () => {
+  const loadAllUsers = useCallback(async () => {
     if (!isAdmin) return;
     try {
       const data = await requestApi("/api/admin/users");
@@ -373,40 +365,23 @@ function Dashboard({ user, onUserUpdate }) {
     } catch {
       // admin error
     }
-  };
+  }, [isAdmin]);
 
-  // Load docker stats
-  const loadDockerStats = async () => {
+  const loadNetworkStats = useCallback(async () => {
     if (!isAdmin) return;
+    setIsRefreshingNetwork(true);
     try {
-      const data = await requestApi("/api/admin/docker");
-      setDockerStats(data);
-    } catch {
-      // docker error
-    }
-  };
-
-  const handleCheckImageUpdate = async () => {
-    setIsCheckingImage(true);
-    setErrorMessage("");
-    setSuccessMessage("");
-    try {
-      const data = await requestApi("/api/admin/docker/check-image", { method: "POST" });
-      await loadDockerStats();
-      if (data.result?.updateAvailable) {
-        setSuccessMessage("A newer Chromium image is available in the registry. It will be pulled on the next container launch.");
-      } else {
-        setSuccessMessage("Chromium image is already up to date.");
-      }
+      const data = await requestApi("/api/admin/network");
+      setNetworkStats(data);
     } catch (err) {
-      setErrorMessage(err.message || "Failed to check for image updates.");
+      setErrorMessage(err.message || "Could not load network telemetry.");
     } finally {
-      setIsCheckingImage(false);
+      setIsRefreshingNetwork(false);
     }
-  };
+  }, [isAdmin]);
 
   useEffect(() => {
-    loadContainer();
+    loadProxyConfig();
     loadActiveStats();
     loadMessages();
     if (isAdmin) {
@@ -414,24 +389,22 @@ function Dashboard({ user, onUserUpdate }) {
     }
 
     const interval = setInterval(() => {
-      loadContainer();
       loadActiveStats();
       if (isAdmin) loadPendingSignups();
     }, 12000);
     return () => clearInterval(interval);
-  }, [isAdmin]);
+  }, [isAdmin, loadProxyConfig, loadActiveStats, loadMessages, loadPendingSignups]);
 
-  // When switching tabs, load tab-specific data
   useEffect(() => {
     if (activeTab === "users") loadAllUsers();
-    if (activeTab === "docker") loadDockerStats();
+    if (activeTab === "network") loadNetworkStats();
     if (activeTab === "signups") loadPendingSignups();
     if (activeTab === "messages") loadMessages();
     setErrorMessage("");
     setSuccessMessage("");
-  }, [activeTab]);
+  }, [activeTab, loadAllUsers, loadNetworkStats, loadPendingSignups, loadMessages]);
 
-  // Presence heartbeat when viewing the browser
+  // Presence heartbeat when actively browsing
   useEffect(() => {
     if (!isViewing) return;
     const sendPresence = (active) => {
@@ -455,59 +428,22 @@ function Dashboard({ user, onUserUpdate }) {
     };
   }, [isViewing]);
 
-  // Container actions
-  async function handleStart() {
-    setBusyAction("start");
-    setErrorMessage("");
-    try {
-      const data = await requestApi("/api/container/start", { method: "POST" });
-      setContainer(data.container);
-      if (data.container?.ready) {
-        setIsViewing(true);
-      }
-    } catch (err) {
-      setErrorMessage(err.message || "Failed to start container.");
-    } finally {
-      setBusyAction("");
-    }
-  }
-
-  async function handleStop() {
-    setBusyAction("stop");
-    setErrorMessage("");
-    try {
-      const data = await requestApi("/api/container/stop", { method: "POST" });
-      setContainer(data.container);
-      setIsViewing(false);
-    } catch (err) {
-      setErrorMessage(err.message || "Failed to stop container.");
-    } finally {
-      setBusyAction("");
-    }
-  }
-
-  async function handleRemove() {
-    if (
-      !window.confirm(
-        "Are you sure you want to remove your container? This will stop it and permanently delete all your saved browser profile data and files.",
-      )
-    ) {
+  async function handleDisconnectUser(targetUserId, targetUsername) {
+    if (!window.confirm(`Immediately disconnect "${targetUsername}" from the Wisp proxy gateway?`)) {
       return;
     }
-    setBusyAction("remove");
     setErrorMessage("");
     try {
-      const data = await requestApi("/api/container/remove", { method: "POST" });
-      setContainer(data.container);
-      setIsViewing(false);
+      await requestApi(`/api/admin/network/disconnect/${encodeURIComponent(targetUserId)}`, {
+        method: "POST",
+      });
+      setSuccessMessage(`Disconnected ${targetUsername} from the proxy gateway.`);
+      loadNetworkStats();
     } catch (err) {
-      setErrorMessage(err.message || "Failed to remove container.");
-    } finally {
-      setBusyAction("");
+      setErrorMessage(err.message || "Could not disconnect user.");
     }
   }
 
-  // Admin approval / denial
   async function handleApproveSignup(id, reqUsername) {
     try {
       await requestApi(`/api/admin/signups/${id}/approve`, { method: "POST" });
@@ -529,7 +465,6 @@ function Dashboard({ user, onUserUpdate }) {
     }
   }
 
-  // Admin user management
   async function handleCreateUserManual(e) {
     e.preventDefault();
     setIsCreatingUser(true);
@@ -579,7 +514,7 @@ function Dashboard({ user, onUserUpdate }) {
   async function handleDeleteUser(targetUser) {
     if (
       !window.confirm(
-        `Permanently delete user "${targetUser.username}"? This will stop their container and delete their persistent volumes.`,
+        `Permanently delete user "${targetUser.username}"? This will immediately terminate their sessions.`,
       )
     ) {
       return;
@@ -595,7 +530,6 @@ function Dashboard({ user, onUserUpdate }) {
     }
   }
 
-  // Message board actions
   async function handlePostMessage(e) {
     e.preventDefault();
     setIsPostingMessage(true);
@@ -625,7 +559,6 @@ function Dashboard({ user, onUserUpdate }) {
     }
   }
 
-  // Account settings
   async function handleChangeUsername(e) {
     e.preventDefault();
     setIsSavingSettings(true);
@@ -666,10 +599,10 @@ function Dashboard({ user, onUserUpdate }) {
     }
   }
 
-  const status = container?.status ?? "not_created";
-  const isRunning = status === "running";
-  const isStarting = status === "starting" || busyAction === "start";
-  const hasSavedData = Boolean(container?.hasSavedData);
+  const searchEngineLabel = proxyConfig?.defaultSearchEngine
+    ? proxyConfig.defaultSearchEngine.charAt(0).toUpperCase() +
+      proxyConfig.defaultSearchEngine.slice(1)
+    : "DuckDuckGo";
 
   return (
     <section className="dashboard-main" aria-labelledby="dashboard-heading">
@@ -686,7 +619,7 @@ function Dashboard({ user, onUserUpdate }) {
               <span className="title-period">.</span>
             </h1>
             <p className="dashboard-subtitle">
-              Your private Chromium desktop with dedicated persistent volumes.
+              Your native-speed private browser routed through an isolated Service Worker proxy.
             </p>
           </div>
 
@@ -751,11 +684,11 @@ function Dashboard({ user, onUserUpdate }) {
                 User Management
               </button>
               <button
-                className={`tab-button ${activeTab === "docker" ? "is-active" : ""}`}
+                className={`tab-button ${activeTab === "network" ? "is-active" : ""}`}
                 type="button"
-                onClick={() => handleSelectTab("docker")}
+                onClick={() => handleSelectTab("network")}
               >
-                Docker Stats
+                Network &amp; Proxy Stats
               </button>
             </>
           )}
@@ -776,50 +709,8 @@ function Dashboard({ user, onUserUpdate }) {
         {/* TAB 1: WORKSPACE */}
         {activeTab === "workspace" && (
           <>
-            {isViewing && isRunning ? (
-              <section className="browser-session" aria-label="Chromium session">
-                <div className="session-toolbar">
-                  <div className="session-connection">
-                    <span className="connection-indicator" />
-                    <span>Chromium Desktop — Online</span>
-                  </div>
-                  <div className="session-actions">
-                    <button
-                      className="session-toolbar-button"
-                      type="button"
-                      onClick={() => setFrameKey((k) => k + 1)}
-                      title="Refresh browser view"
-                    >
-                      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                        <path
-                          d="M16 8a6 6 0 0 0-10.4-2L4 7.5M4 4v3.5h3.5M4 12a6 6 0 0 0 10.4 2L16 12.5M16 16v-3.5h-3.5"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      <span>Refresh</span>
-                    </button>
-                    <button
-                      className="session-toolbar-button"
-                      type="button"
-                      onClick={() => setIsViewing(false)}
-                      title="Exit full-screen view"
-                    >
-                      Exit View
-                    </button>
-                  </div>
-                </div>
-                <iframe
-                  key={frameKey}
-                  className="browser-frame"
-                  src="/session/"
-                  title="Chromium Session"
-                  allow="clipboard-read; clipboard-write; fullscreen"
-                  allowFullScreen
-                />
-              </section>
+            {isViewing ? (
+              <BrowserSession requestApi={requestApi} onExit={() => setIsViewing(false)} />
             ) : (
               <section className="workspace-card" aria-labelledby="workspace-title">
                 <div className="workspace-card-copy">
@@ -851,111 +742,35 @@ function Dashboard({ user, onUserUpdate }) {
                   </div>
                   <div>
                     <div className="workspace-status">
-                      <span className={isRunning ? "status-dot is-running" : "status-dot"} />
-                      {isLoading
-                        ? "Checking container..."
-                        : isRunning
-                          ? "Chromium is online"
-                          : isStarting
-                            ? "Starting Chromium..."
-                            : hasSavedData
-                              ? "Stopped (Profile saved)"
-                              : "No container created"}
+                      <span className="status-dot is-running" />
+                      Proxy Gateway Ready
                     </div>
-                    <h2 id="workspace-title">
-                      {isRunning
-                        ? "Your browser is ready"
-                        : isStarting
-                          ? "Starting your container"
-                          : hasSavedData
-                            ? "Resume your saved session"
-                            : "Create your personal browser"}
-                    </h2>
+                    <h2 id="workspace-title">Open your private browser</h2>
                     <p>
-                      {isRunning
-                        ? "Your Chromium container is online and responsive. Click Join to open your full-screen browser."
-                        : isStarting
-                          ? "Starting your LinuxServer Chromium container. You will automatically join once it is responsive."
-                          : hasSavedData
-                            ? "Your container is stopped, but your profile, bookmarks, and downloads are safely stored in your volume."
-                            : "Launch an isolated Chromium container. Your profile and downloads will be preserved across restarts."}
+                      Pages render natively in your browser at full frame rate while routing
+                      encrypted web traffic through Carbon Labs ({searchEngineLabel} search,
+                      ports 80 &amp; 443 only, isolated sandbox origin).
                     </p>
                   </div>
                 </div>
 
                 <div className="workspace-controls">
-                  {isRunning ? (
-                    <>
-                      <button
-                        className="submit-button workspace-primary-button"
-                        type="button"
-                        onClick={() => setIsViewing(true)}
-                      >
-                        <span>Join browser</span>
-                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                          <path
-                            d="M4.5 10h11m0 0-4.5-4.5M15.5 10 11 14.5"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                      <button
-                        className="quiet-button stop-button"
-                        type="button"
-                        disabled={Boolean(busyAction)}
-                        onClick={handleStop}
-                      >
-                        {busyAction === "stop" ? "Stopping..." : "Stop container"}
-                      </button>
-                      <button
-                        className="quiet-button"
-                        type="button"
-                        disabled={Boolean(busyAction)}
-                        onClick={handleRemove}
-                      >
-                        {busyAction === "remove" ? "Removing..." : "Remove container"}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="submit-button workspace-primary-button"
-                        type="button"
-                        disabled={Boolean(busyAction) || isLoading || isStarting}
-                        onClick={handleStart}
-                      >
-                        <span>
-                          {isStarting
-                            ? "Starting container..."
-                            : hasSavedData
-                              ? "Start & join browser"
-                              : "Create & start browser"}
-                        </span>
-                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                          <path
-                            d="M4.5 10h11m0 0-4.5-4.5M15.5 10 11 14.5"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                      {hasSavedData && (
-                        <button
-                          className="quiet-button"
-                          type="button"
-                          disabled={Boolean(busyAction)}
-                          onClick={handleRemove}
-                        >
-                          {busyAction === "remove" ? "Removing..." : "Remove container & data"}
-                        </button>
-                      )}
-                    </>
-                  )}
+                  <button
+                    className="submit-button workspace-primary-button"
+                    type="button"
+                    onClick={() => setIsViewing(true)}
+                  >
+                    <span>Launch private browser</span>
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                      <path
+                        d="M4.5 10h11m0 0-4.5-4.5M15.5 10 11 14.5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
                 </div>
               </section>
             )}
@@ -1240,7 +1055,6 @@ function Dashboard({ user, onUserUpdate }) {
             <h2>User Management</h2>
             <p>Manage existing user accounts, assign admin roles, or manually create users.</p>
 
-            {/* Manual User Creation Form */}
             <form
               onSubmit={handleCreateUserManual}
               style={{
@@ -1375,166 +1189,14 @@ function Dashboard({ user, onUserUpdate }) {
           </div>
         )}
 
-        {/* TAB 6: DOCKER STATS (Admin Only) */}
-        {isAdmin && activeTab === "docker" && (
-          <div className="panel-card">
-            <h2>Docker Engine & Volume Statistics</h2>
-            <p>Real-time telemetry of Chromium containers and saved user volumes.</p>
-
-            {dockerStats && (
-              <>
-                <div className="stats-card-row">
-                  <div className="stats-stat-box">
-                    <div className="stats-stat-label">Running Containers</div>
-                    <div className="stats-stat-value" style={{ color: "var(--green)" }}>
-                      {dockerStats.summary.runningContainers}
-                    </div>
-                  </div>
-                  <div className="stats-stat-box">
-                    <div className="stats-stat-label">Total Monitored Containers</div>
-                    <div className="stats-stat-value">{dockerStats.summary.totalContainers}</div>
-                  </div>
-                  <div className="stats-stat-box">
-                    <div className="stats-stat-label">Saved Volumes on Disk</div>
-                    <div className="stats-stat-value">{dockerStats.summary.totalVolumes}</div>
-                  </div>
-                </div>
-
-                {dockerStats.imageInfo && (
-                  <div
-                    style={{
-                      marginTop: "16px",
-                      padding: "14px 18px",
-                      borderRadius: "8px",
-                      background: "var(--surface)",
-                      border: "1px solid var(--border)",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      gap: "12px",
-                    }}
-                  >
-                    <div>
-                      <div className="stats-stat-label">Chromium Base Image</div>
-                      <div style={{ fontFamily: "monospace", fontSize: "13px", marginTop: "4px" }}>
-                        {dockerStats.imageInfo.image}
-                      </div>
-                      <div style={{ marginTop: "8px", display: "flex", alignItems: "center", gap: "10px" }}>
-                        {dockerStats.imageInfo.updateAvailable ? (
-                          <span className="role-badge pending">Update available — will pull on next container start</span>
-                        ) : (
-                          <span className="role-badge admin">Image is up to date</span>
-                        )}
-                        {dockerStats.imageInfo.lastChecked && (
-                          <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                            Checked: {new Date(dockerStats.imageInfo.lastChecked).toLocaleTimeString()}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      style={{ padding: "6px 14px", fontSize: "12px" }}
-                      onClick={handleCheckImageUpdate}
-                      disabled={isCheckingImage}
-                    >
-                      {isCheckingImage ? "Checking Registry..." : "Check for Image Updates"}
-                    </button>
-                  </div>
-                )}
-
-                <div className="card-kicker" style={{ marginTop: "24px", marginBottom: "8px" }}>
-                  <span className="kicker-dot" />
-                  CONTAINERS (CORE STACK & CHROMIUM DESKTOPS)
-                </div>
-                {dockerStats.containers.length === 0 ? (
-                  <p style={{ fontStyle: "italic", color: "#9a9e97" }}>
-                    No monitored containers found.
-                  </p>
-                ) : (
-                  <div className="data-table-wrapper" style={{ marginBottom: "28px" }}>
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Container Name</th>
-                          <th>Service / Type</th>
-                          <th>Owner</th>
-                          <th>Status</th>
-                          <th>Ports</th>
-                          <th>Created</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dockerStats.containers.map((c) => (
-                          <tr key={c.id}>
-                            <td>
-                              <code>{c.name}</code>
-                            </td>
-                            <td>
-                              <span
-                                className={`role-badge ${c.isCoreService ? "superadmin" : "user"}`}
-                              >
-                                {c.serviceType || (c.isCoreService ? "Core Service" : "User Browser")}
-                              </span>
-                            </td>
-                            <td>{c.username}</td>
-                            <td>
-                              <span
-                                className={`role-badge ${c.state === "running" ? "admin" : "pending"}`}
-                              >
-                                {c.status}
-                              </span>
-                            </td>
-                            <td>{c.port || "—"}</td>
-                            <td>{new Date(c.created).toLocaleString()}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <div className="card-kicker" style={{ marginBottom: "8px" }}>
-                  <span className="kicker-dot" />
-                  PERSISTENT VOLUMES (BIND MOUNTS)
-                </div>
-                {dockerStats.volumes.length === 0 ? (
-                  <p style={{ fontStyle: "italic", color: "#9a9e97" }}>
-                    No saved volume directories exist yet.
-                  </p>
-                ) : (
-                  <div className="data-table-wrapper">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>User UUID Folder</th>
-                          <th>Associated User</th>
-                          <th>Created</th>
-                          <th>Last Modified</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dockerStats.volumes.map((v) => (
-                          <tr key={v.userUuid}>
-                            <td>
-                              <code>volumes/{v.userUuid}</code>
-                            </td>
-                            <td>
-                              <strong>{v.username}</strong>
-                            </td>
-                            <td>{new Date(v.createdAt).toLocaleDateString()}</td>
-                            <td>{new Date(v.updatedAt).toLocaleTimeString()}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+        {/* TAB 6: NETWORK & PROXY STATS (Admin Only) */}
+        {isAdmin && activeTab === "network" && (
+          <NetworkStatsTab
+            networkStats={networkStats}
+            onRefresh={loadNetworkStats}
+            onDisconnectUser={handleDisconnectUser}
+            isRefreshing={isRefreshingNetwork}
+          />
         )}
       </div>
     </section>
@@ -1578,7 +1240,6 @@ export default function App() {
   useEffect(() => {
     let active = true;
 
-    // Check system status & current session
     Promise.all([
       requestApi("/api/system/status").catch(() => ({ onboardingRequired: false })),
       fetch("/api/auth/me").then(async (res) => {
@@ -1600,7 +1261,10 @@ export default function App() {
             navigate(null, "/dashboard", true);
           }
         } else {
-          if (window.location.pathname === "/dashboard" || window.location.pathname === "/onboarding") {
+          if (
+            window.location.pathname === "/dashboard" ||
+            window.location.pathname === "/onboarding"
+          ) {
             navigate(null, "/", true);
           }
         }
@@ -1624,12 +1288,11 @@ export default function App() {
         method: "POST",
         headers: { "X-Carbon-Request": "1" },
       });
-      setUser(null);
-      navigate(null, "/");
     } catch {
-      setUser(null);
-      navigate(null, "/");
+      // ignore network error during logout
     }
+    setUser(null);
+    navigate(null, "/");
   }
 
   const isSignup = route === "/signup";
@@ -1698,7 +1361,7 @@ export default function App() {
       )}
 
       <footer className="footer">
-        <span>© 2025 Carbon Labs</span>
+        <span>© 2026 Carbon Labs</span>
         <span className="footer-status">
           <span /> GOOD THINGS ARE GROWING
         </span>

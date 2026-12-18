@@ -1557,3 +1557,215 @@ h1 {
   font-size: 10px;
   color: #6a716c;
 }
+
+
+/* --- Private Browser Multi-Tab Chrome & Omnibox --- */
+
+.browser-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  flex: 0 0 auto;
+  padding: 6px 14px 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.browser-tabs-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.browser-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.browser-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 210px;
+  min-width: 100px;
+  padding: 7px 10px 8px 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: rgba(232, 231, 225, 0.45);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.browser-tab:hover {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+}
+
+.browser-tab.is-active {
+  background: #ffffff;
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.browser-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.browser-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.browser-tab-close:hover {
+  background: rgba(36, 41, 39, 0.08);
+  color: var(--ink);
+}
+
+.browser-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.browser-tab-add:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.browser-nav-toolbar {
+  min-height: 46px;
+  flex: 0 0 46px;
+  gap: 10px;
+  padding: 6px 14px;
+  background: #ffffff;
+}
+
+.browser-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.browser-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #555b57;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.browser-icon-btn:hover {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--green);
+}
+
+.browser-omnibox-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.browser-omnibox-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #e2e4dc;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.browser-omnibox-input:focus {
+  background: #ffffff;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(53, 119, 95, 0.12);
+}
+
+.browser-go-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  background: var(--green);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.browser-go-btn:hover {
+  background: #2a5f4c;
+}
+
+.browser-error-strip {
+  padding: 8px 14px;
+  background: #fdf0eb;
+  border-bottom: 1px solid #eccdc4;
+  color: #9e3d24;
+  font-size: 11px;
+}
+
+.browser-frames-container {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: var(--paper);
+}
+
+.browser-frames-container .browser-frame {
+  width: 100%;
+  height: 100%;
+  background: var(--paper);
+}

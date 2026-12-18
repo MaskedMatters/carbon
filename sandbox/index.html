@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Carbon Labs Sandbox</title>
+    <style>
+      :root {
+        --paper: #fbfaf7;
+        --ink: #242927;
+        --muted: #7d827e;
+        --green: #35775f;
+        --green-hover: #2a5f4c;
+        --line: #e8e7e1;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      #viewport {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: none;
+        background: #ffffff;
+      }
+      #home-screen {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+        text-align: center;
+        background:
+          radial-gradient(ellipse at 20% 75%, rgba(231, 231, 214, 0.28), transparent 40%),
+          var(--paper);
+      }
+      .kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        font-weight: 600;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 36px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      h1 span {
+        color: var(--green);
+      }
+      p {
+        margin: 0 0 22px;
+        max-width: 460px;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .search-form {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        max-width: 560px;
+        height: 48px;
+        padding: 5px 6px 5px 18px;
+        margin-bottom: 22px;
+        border: 1px solid #dedfd7;
+        border-radius: 999px;
+        background: #ffffff;
+        box-shadow:
+          0 10px 28px rgba(54, 60, 53, 0.05),
+          0 2px 6px rgba(54, 60, 53, 0.025);
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      }
+      .search-form:focus-within {
+        border-color: var(--green);
+        box-shadow:
+          0 0 0 3px rgba(53, 119, 95, 0.12),
+          0 12px 30px rgba(54, 60, 53, 0.06);
+      }
+      .search-icon {
+        width: 17px;
+        height: 17px;
+        flex: 0 0 auto;
+        color: var(--muted);
+        margin-right: 10px;
+      }
+      .search-input {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 100%;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: 14px;
+      }
+      .search-input::placeholder {
+        color: #9a9e97;
+      }
+      .search-submit {
+        height: 36px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--green);
+        color: #ffffff;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .search-submit:hover {
+        background: var(--green-hover);
+      }
+      .quick-links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        max-width: 540px;
+      }
+      .quick-link {
+        border: 1px solid var(--line);
+        background: #ffffff;
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+      }
+      .quick-link:hover {
+        border-color: var(--green);
+        color: var(--green);
+        transform: translateY(-1px);
+      }
+      #status-banner {
+        margin-top: 22px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #status-banner.error {
+        color: #b43c3c;
+      }
+    </style>
+    <script src="/scramjet/scramjet.js"></script>
+    <script src="/controller/controller.api.js"></script>
+  </head>
+  <body>
+    <main id="home-screen">
+      <div class="kicker">
+        <span class="dot"></span>
+        ISOLATED SERVICE WORKER SANDBOX
+      </div>
+      <h1>Private Web<span>.</span></h1>
+      <p>
+        Traffic is encrypted to your Carbon Labs gateway and filtered through Cloudflare Family
+        DNS on ports 80 &amp; 443 only.
+      </p>
+      <form class="search-form" id="home-search-form" autocomplete="off">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.6" />
+          <path
+            d="m13.3 13.3 3.4 3.4"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+        <input
+          id="home-search-input"
+          class="search-input"
+          type="text"
+          placeholder="Search DuckDuckGo or enter a URL..."
+          aria-label="Search or enter a URL"
+          spellcheck="false"
+        />
+        <button class="search-submit" type="submit">Search</button>
+      </form>
+      <div class="quick-links" id="quick-links">
+        <button class="quick-link" type="button" data-url="https://duckduckgo.com">DuckDuckGo</button>
+        <button class="quick-link" type="button" data-url="https://www.wikipedia.org">Wikipedia</button>
+        <button class="quick-link" type="button" data-url="https://www.youtube.com">YouTube</button>
+        <button class="quick-link" type="button" data-url="https://github.com">GitHub</button>
+        <button class="quick-link" type="button" data-url="https://news.ycombinator.com">Hacker News</button>
+      </div>
+      <div id="status-banner">Connecting encrypted proxy transport...</div>
+    </main>
+
+    <iframe
+      id="viewport"
+      title="Proxied Web Content"
+      allow="fullscreen; autoplay; clipboard-read; clipboard-write"
+      allowfullscreen
+    ></iframe>
+
+    <script type="module" src="/sandbox.js"></script>
+  </body>
+</html>
